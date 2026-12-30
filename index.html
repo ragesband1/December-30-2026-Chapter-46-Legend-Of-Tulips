@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Legend of Tulips — 3D Action-RPG by Leskov Momart</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1016;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #game-canvas:active { cursor: grabbing; }
+
+    .glass {
+      background: rgba(11, 16, 24, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .tulip-glow {
+      box-shadow: 0 0 28px rgba(244, 63, 94, 0.25), inset 0 0 18px rgba(251, 191, 36, 0.08);
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 6px; }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.85; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.03); }
+    }
+    .pulse-soft { animation: pulseSoft 2.4s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+  <!-- Main 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Start / Class Selection Overlay -->
+  <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-[#0a0f16]/95 via-[#181024]/92 to-[#0b1917]/95">
+    <div class="glass tulip-glow max-w-4xl w-full rounded-3xl p-6 sm:p-8 max-h-[94vh] overflow-y-auto custom-scroll">
+      <div class="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
+        <div>
+          <p class="text-xs uppercase tracking-[0.28em] text-rose-400 font-semibold">April 6, 2017 • Chapter 46</p>
+          <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-amber-200 via-rose-300 to-emerald-200 bg-clip-text text-transparent mt-1">
+            Legend of Tulips
+          </h1>
+          <p class="text-sm text-slate-300 mt-1">By Leskov Momart — 3D Action-RPG &amp; Turn-Based Duel Edition</p>
+        </div>
+        <div class="text-right text-xs text-slate-300 bg-white/5 px-3.5 py-2.5 rounded-2xl border border-white/10">
+          <div class="font-semibold text-amber-300">5-Day Curse Pact</div>
+          <div>Autumn &amp; Spring Meadow</div>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-300 leading-relaxed mt-4">
+        In the meadow where autumn and spring meet, <span class="text-amber-200 font-semibold">Zemiah</span> and his sister <span class="text-rose-200 font-semibold">Zeny</span>—guided by Mother <span class="text-emerald-200 font-semibold">Zemky</span>—face the wicked enchantress <span class="text-fuchsia-300 font-semibold">Tulipsia</span>. Harvest tulips with permission and restraint, or risk the 5-day curse where your lips and tongue bloom into tulips and starvation creeps in.
+      </p>
+
+      <h2 class="text-sm font-bold uppercase tracking-wider text-slate-200 mt-6 mb-3">Choose Your Class</h2>
+      <div id="class-cards" class="grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
+
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-white/10">
+        <div class="flex flex-wrap gap-2 text-xs text-slate-300">
+          <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">WASD Move</span>
+          <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">Drag Orbit</span>
+          <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">E Interact/Pick</span>
+          <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">F / Click Attack</span>
+          <span class="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">V Camera</span>
+        </div>
+        <button id="btn-start-game" class="px-7 py-3 rounded-2xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 text-slate-950 font-extrabold text-sm tracking-wide shadow-lg shadow-rose-500/30 hover:brightness-110 active:scale-95 transition">
+          Enter the Meadow
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <div id="hud-top" class="hidden fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-3 pointer-events-none">
+    <!-- Left Stats -->
+    <div class="glass rounded-2xl p-3 w-full max-w-xs pointer-events-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="hud-name" class="font-bold text-sm text-white">Zemiah</span>
+            <span id="hud-class" class="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-200 border border-rose-400/30">Meadow Ranger</span>
+          </div>
+          <div class="text-[11px] text-slate-300 mt-0.5">
+            Lv.<span id="hud-lv">1</span> • XP <span id="hud-xp">0</span>/<span id="hud-xp-next">100</span> • SP <span id="hud-sp" class="text-amber-300 font-semibold">1</span>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] text-amber-300 font-semibold">Day <span id="hud-day">1</span>/5</div>
+          <div id="hud-season" class="text-[11px] text-emerald-300">Spring-Autumn</div>
+        </div>
+      </div>
+
+      <!-- HP -->
+      <div class="mt-2.5">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Vitality (HP)</span>
+          <span id="hud-hp-text">120/120</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-200" style="width:100%"></div>
+        </div>
+      </div>
+
+      <!-- Curse / Starvation -->
+      <div class="mt-2">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>Lip-Tulip Curse / Hunger</span>
+          <span id="hud-curse-text" class="text-rose-300">0% (Normal Lips)</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-curse-bar" class="h-full bg-gradient-to-r from-amber-400 via-rose-500 to-fuchsia-600 transition-all duration-200" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Permission Seals -->
+      <div class="mt-2 flex items-center justify-between text-[11px] text-slate-300">
+        <span>Permission Seals: <strong id="hud-seals" class="text-amber-300">2</strong></span>
+        <span>ATK <strong id="hud-atk">18</strong> • DEF <strong id="hud-def">10</strong></span>
+      </div>
+    </div>
+
+    <!-- Center Toast & Action Prompt -->
+    <div class="flex flex-col items-center gap-2 pointer-events-none mx-auto">
+      <div id="hud-toast" class="glass rounded-full px-4 py-1.5 text-xs font-medium text-amber-200 opacity-0 transition-opacity duration-300"></div>
+      <div id="interact-prompt" class="hidden glass rounded-xl px-4 py-2 text-xs font-semibold text-white border-amber-300/40 pulse-soft"></div>
+    </div>
+
+    <!-- Right Mini-Map & Toolbar -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="glass rounded-2xl p-2 flex items-center gap-2">
+        <canvas id="minimap" width="112" height="112" class="rounded-xl bg-slate-950/90 border border-white/10"></canvas>
+        <div class="flex flex-col gap-1.5 text-xs">
+          <button data-modal="quest" class="hud-btn px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-left font-medium">Quests</button>
+          <button data-modal="inventory" class="hud-btn px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-left font-medium">Inventory</button>
+          <button data-modal="skills" class="hud-btn px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-left font-medium">Skills</button>
+          <button data-modal="rig" class="hud-btn px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-left font-medium">Rig Lab</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-end gap-1.5 text-[11px]">
+        <button id="btn-cam" class="glass px-2.5 py-1.5 rounded-xl hover:bg-white/15 font-medium">Cam: 3rd</button>
+        <button id="btn-combat-mode" class="glass px-2.5 py-1.5 rounded-xl hover:bg-white/15 font-medium">Mode: Action</button>
+        <button id="btn-voice" class="glass px-2.5 py-1.5 rounded-xl hover:bg-white/15 font-medium">Voice: ON</button>
+        <button id="btn-audio" class="glass px-2.5 py-1.5 rounded-xl hover:bg-white/15 font-medium">Audio: ON</button>
+        <button data-modal="help" class="glass px-2.5 py-1.5 rounded-xl hover:bg-white/15 font-medium">Help</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Voice / Subtitle Caption Bar -->
+  <div id="caption-bar" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-20 max-w-xl w-[92%] glass rounded-2xl px-4 py-2.5 text-center pointer-events-none">
+    <div id="caption-speaker" class="text-[11px] font-bold uppercase tracking-wider text-amber-300"></div>
+    <div id="caption-text" class="text-xs sm:text-sm text-slate-100 mt-0.5"></div>
+  </div>
+
+  <!-- Bottom Quest Tracker & Quick Controls -->
+  <div id="hud-bottom" class="hidden fixed bottom-3 left-3 right-3 z-20 flex flex-wrap items-end justify-between gap-3 pointer-events-none">
+    <div class="glass rounded-2xl px-3.5 py-2.5 max-w-sm w-full pointer-events-auto">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] uppercase tracking-wider text-amber-300 font-bold">Active Quest</span>
+        <span id="hud-quest-progress" class="text-[11px] text-emerald-300 font-semibold">0/3</span>
+      </div>
+      <div id="hud-quest-title" class="text-xs font-bold text-white mt-0.5">5-Day Tulip Pact &amp; Curse of the Lips</div>
+      <div id="hud-quest-desc" class="text-[11px] text-slate-300 mt-0.5">Speak with Zemky or Tulipsia's Altar, and harvest tulips with permission.</div>
+    </div>
+
+    <div class="glass rounded-2xl px-3 py-2 flex items-center gap-2 pointer-events-auto">
+      <button id="btn-ask-perm" class="px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-200 text-xs font-semibold">Ask Permission (E)</button>
+      <button id="btn-attack" class="px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-semibold">Attack (F)</button>
+      <button id="btn-dodge" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-xs font-semibold">Dodge (Space)</button>
+    </div>
+  </div>
+
+  <!-- Dialogue Modal -->
+  <div id="dialogue-modal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4 bg-black/60">
+    <div class="glass tulip-glow max-w-2xl w-full rounded-3xl p-6">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <div id="dlg-role" class="text-[11px] uppercase tracking-widest text-rose-300 font-semibold"></div>
+          <h3 id="dlg-name" class="text-xl font-extrabold text-white"></h3>
+        </div>
+        <button id="dlg-close" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold">Close</button>
+      </div>
+      <p id="dlg-text" class="text-sm text-slate-200 leading-relaxed mt-4"></p>
+      <div id="dlg-choices" class="mt-5 flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- Turn-Based Duel Overlay -->
+  <div id="duel-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/75">
+    <div class="glass tulip-glow max-w-2xl w-full rounded-3xl p-6">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div>
+          <div class="text-[11px] uppercase tracking-widest text-fuchsia-300 font-semibold">Turn-Based Duel</div>
+          <h3 id="duel-enemy-name" class="text-xl font-extrabold text-white">Tulipsia, Enchantress of the Meadow</h3>
+        </div>
+        <div id="duel-phase" class="text-xs font-bold px-3 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/30">Phase 1</div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10">
+          <div class="text-xs text-slate-300">Zemiah (You)</div>
+          <div class="text-lg font-extrabold text-emerald-300"><span id="duel-player-hp">120</span> HP</div>
+          <div class="h-2 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+            <div id="duel-player-bar" class="h-full bg-emerald-400" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="bg-white/5 rounded-2xl p-3.5 border border-white/10">
+          <div class="text-xs text-slate-300">Opponent</div>
+          <div class="text-lg font-extrabold text-rose-300"><span id="duel-enemy-hp">220</span> HP</div>
+          <div class="h-2 rounded-full bg-slate-800 mt-1.5 overflow-hidden">
+            <div id="duel-enemy-bar" class="h-full bg-rose-500" style="width:100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="duel-log" class="mt-4 h-28 overflow-y-auto custom-scroll bg-slate-950/70 rounded-2xl p-3 text-xs text-slate-200 space-y-1 border border-white/10"></div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
+        <button id="duel-strike" class="py-2.5 px-3 rounded-xl bg-rose-500/30 hover:bg-rose-500/45 border border-rose-400/40 text-xs font-bold">Petal Slash</button>
+        <button id="duel-ward" class="py-2.5 px-3 rounded-xl bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/40 text-xs font-bold">Season Ward</button>
+        <button id="duel-apologize" class="py-2.5 px-3 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/40 text-xs font-bold">Pact Cleanse</button>
+        <button id="duel-flee" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold">Retreat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Drawer / Modal for Quests, Inventory, Skills, Rig Lab, Help -->
+  <div id="info-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/70">
+    <div class="glass tulip-glow max-w-3xl w-full rounded-3xl p-6 max-h-[88vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <h3 id="info-title" class="text-xl font-extrabold text-white"></h3>
+        <button id="info-close" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold">Close</button>
+      </div>
+      <div id="info-body" class="mt-4 text-sm text-slate-200 space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Game Over / Ending Modal -->
+  <div id="end-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
+    <div class="glass tulip-glow max-w-lg w-full rounded-3xl p-6 text-center">
+      <div id="end-badge" class="text-xs uppercase tracking-widest text-amber-300 font-bold"></div>
+      <h3 id="end-title" class="text-2xl font-extrabold text-white mt-1"></h3>
+      <p id="end-desc" class="text-sm text-slate-300 mt-3 leading-relaxed"></p>
+      <div class="mt-5 flex justify-center gap-3">
+        <button id="btn-restore-pact" class="px-5 py-2.5 rounded-xl bg-emerald-400 text-slate-950 font-bold text-sm">Apologize &amp; Restore</button>
+        <button id="btn-restart" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-sm">New Run</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. CLASSES, STORY DATA, QUESTS & RIG ANATOMY EXPLANATIONS
+      // =========================================================
+      const CLASSES = [
+        {
+          id: 'ranger',
+          name: 'Meadow Ranger',
+          hp: 120, atk: 19, def: 10, speed: 9.2,
+          perk: 'Swift harvest & higher critical petals.',
+          accent: 'from-emerald-400/20 to-teal-500/10 border-emerald-400/30'
+        },
+        {
+          id: 'knight',
+          name: 'Botanist Knight',
+          hp: 155, atk: 17, def: 16, speed: 7.8,
+          perk: 'Heavy thorn guard & strong turn-based defense.',
+          accent: 'from-amber-400/20 to-rose-500/10 border-amber-400/30'
+        },
+        {
+          id: 'weaver',
+          name: 'Spirit Weaver',
+          hp: 110, atk: 23, def: 9, speed: 8.6,
+          perk: 'Faster curse cleansing & bonus permission seals.',
+          accent: 'from-fuchsia-400/20 to-indigo-500/10 border-fuchsia-400/30'
+        }
+      ];
+
+      const EQUIPMENT_CATALOG = [
+        { id: 'blade_dew', name: 'Dewdrop Pruner', slot: 'weapon', atk: 6, def: 1, desc: 'Clean botanical blade that trims tulips respectfully.' },
+        { id: 'blade_sun', name: 'Autumn-Spring Glaive', slot: 'weapon', atk: 13, def: 3, desc: 'Channels seasonal balance against Briar Stalkers.' },
+        { id: 'charm_seal', name: 'Zemky’s Grace Charm', slot: 'charm', atk: 2, def: 5, curseResist: 0.2, desc: 'Reduces lip-tulip curse buildup by 20%.' },
+        { id: 'cloak_petal', name: 'Velvet Petal Cloak', slot: 'armor', atk: 1, def: 8, desc: 'Woven from fallen spring & autumn petals.' }
+      ];
+
+      const RIG_PARTS = [
+        { part: '0. Head, Cranium & Facial Rig', bones: 'Head, Jaw, LeftEye, RightEye', desc: 'Independent Jaw bone with lip-sync/emotion blendshapes and Subsurface Scattering (SSS) tone on nose/ears. In Legend of Tulips, high curse shifts the mouth/lips into blooming tulip petals.' },
+        { part: '1. Neck & Clavicles', bones: 'Neck, LeftShoulder, RightShoulder', desc: 'Clavicle Auto-Lift raises shoulders naturally when arms lift to swing blades or harvest tulips.' },
+        { part: '2. Thorax, Ribcage & Abdomen', bones: 'Chest, UpperChest, Spine', desc: 'Multi-segment bend and twist for breathing idle, forward lean, and combat recoil.' },
+        { part: '3. Pelvis / Hips', bones: 'Hips (Root)', desc: 'Root bone anchoring Center of Mass, strafing tilt, and dodge root motion.' },
+        { part: '4. Arms + Twist Bones', bones: 'UpperArm, LowerArm, UpperArmTwist, ForearmTwist', desc: 'Prevents "candy wrapper" collapse when wrists rotate during slashes or offerings.' },
+        { part: '5. Hands & 15 Phalanges', bones: 'Hand + 3 phalanges/finger', desc: 'Articulated grip poses for pruners, permission seals, and altar gestures.' },
+        { part: '6. Thighs, Knees & Shins', bones: 'UpperLeg, LowerLeg + Knee Pole Vectors', desc: 'Hinge joint limits prevent knee inversion during sprints and ragdoll knockbacks.' },
+        { part: '7. Ankles, Feet & Toes', bones: 'Foot, Toes + Ground Raycast', desc: 'Snaps feet to meadow terrain height and triggers surface-aware footsteps SFX.' }
+      ];
+
+      // =========================================================
+      // 2. PROCEDURAL WEB AUDIO + VOICE SYNTHESIS
+      // =========================================================
+      const AudioEngine = {
+        ctx: null,
+        enabled: true,
+        voiceEnabled: true,
+        musicTimer: null,
+
+        init() {
+          if (this.ctx) return;
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+            this.startAmbientLoop();
+          } catch (e) {
+            console.warn('Web Audio unavailable:', e);
+          }
+        },
+
+        toggleAudio() {
+          this.enabled = !this.enabled;
+          if (this.ctx && this.enabled && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.enabled;
+        },
+
+        toggleVoice() {
+          this.voiceEnabled = !this.voiceEnabled;
+          if (!this.voiceEnabled && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+          }
+          return this.voiceEnabled;
+        },
+
+        playTone(freq, dur, type = 'sine', gainVal = 0.06, slideTo = null) {
+          if (!this.enabled || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (_) {}
+        },
+
+        sfxStep(isCurse = false) {
+          this.playTone(isCurse ? 140 : 195 + Math.random() * 35, 0.06, 'triangle', 0.035, 85);
+        },
+        sfxPick(warn = false) {
+          if (warn) {
+            this.playTone(320, 0.18, 'sawtooth', 0.05, 160);
+          } else {
+            this.playTone(520, 0.12, 'sine', 0.05, 780);
+          }
+        },
+        sfxHit() {
+          this.playTone(240, 0.14, 'sawtooth', 0.07, 70);
+        },
+        sfxSeal() {
+          this.playTone(440, 0.22, 'triangle', 0.06, 660);
+          setTimeout(() => this.playTone(660, 0.28, 'sine', 0.05, 880), 90);
+        },
+
+        startAmbientLoop() {
+          if (this.musicTimer) clearInterval(this.musicTimer);
+          const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25];
+          let step = 0;
+          this.musicTimer = setInterval(() => {
+            if (!this.enabled || !this.ctx || state.paused) return;
+            const note = scale[(step * 2 + (state.day % 3)) % scale.length];
+            const isEvil = state.curse > 65 || state.inDuel;
+            this.playTone(isEvil ? note * 0.75 : note * 0.5, 0.9, isEvil ? 'sawtooth' : 'sine', 0.014);
+            step++;
+          }, 1200);
+        },
+
+        speak(speaker, text, profile = 'asian') {
+          showCaption(speaker, text);
+          if (!this.voiceEnabled || !('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            if (profile === 'doom') {
+              utter.pitch = 0.52;
+              utter.rate = 0.86;
+            } else if (profile === 'mother') {
+              utter.pitch = 1.18;
+              utter.rate = 0.95;
+            } else {
+              utter.pitch = 1.28;
+              utter.rate = 1.04;
+            }
+            window.speechSynthesis.speak(utter);
+          } catch (_) {}
+        }
+      };
+
+      // =========================================================
+      // 3. GAME STATE
+      // =========================================================
+      const state = {
+        started: false,
+        paused: false,
+        selectedClass: CLASSES[0],
+        name: 'Zemiah',
+        level: 1,
+        xp: 0,
+        xpNext: 100,
+        skillPoints: 1,
+        hp: 120,
+        maxHp: 120,
+        baseAtk: 19,
+        baseDef: 10,
+        curse: 0, // 0..100 (lip-tulip curse & starvation)
+        day: 1,
+        dayTimer: 0,
+        seals: 2,
+        cameraMode: 'third', // 'third' | 'first'
+        combatMode: 'action', // 'action' | 'turn'
+        inDuel: false,
+        duelTarget: null,
+        duelGuard: false,
+        skills: { harvest: 0, combat: 0, ward: 0 },
+        inventory: { tulips: 0, dewdrops: 2, seals: 2, gear: ['blade_dew'] },
+        equipped: { weapon: 'blade_dew', armor: null, charm: null },
+        quests: {
+          main: { title: '5-Day Tulip Pact & Curse of the Lips', progress: 0, target: 3, done: false },
+          side1: { title: 'Autumn-Spring Balance', progress: 0, target: 3, done: false },
+          side2: { title: 'Defeat Tulipsia’s Thorn Sentinels', progress: 0, target: 2, done: false }
+        },
+        kills: 0,
+        apologies: 0,
+        attackAnim: 0,
+        dodgeAnim: 0,
+        invulnTimer: 0,
+        stepTimer: 0,
+        keys: {},
+        yaw: 0,
+        pitch: 0.28,
+        dragging: false,
+        lastMouse: { x: 0, y: 0 }
+      };
+
+      function getStats() {
+        let atk = state.baseAtk + state.skills.combat * 4;
+        let def = state.baseDef + state.skills.ward * 3;
+        let curseResist = state.skills.ward * 0.12;
+        for (const slot of ['weapon', 'armor', 'charm']) {
+          const id = state.equipped[slot];
+          if (!id) continue;
+          const item = EQUIPMENT_CATALOG.find(e => e.id === id);
+          if (!item) continue;
+          atk += item.atk || 0;
+          def += item.def || 0;
+          curseResist += item.curseResist || 0;
+        }
+        return { atk, def, curseResist: Math.min(0.75, curseResist) };
+      }
+
+      // =========================================================
+      // 4. THREE.JS 3D WORLD & ARTICULATED RIGGED CHARACTERS
+      // =========================================================
+      const canvas = document.getElementById('game-canvas');
+      let renderer, scene, camera, playerRig, npcs = {}, tulipNodes = [], enemies = [], altarMesh, bossMesh;
+      let threeReady = false;
+
+      function terrainHeight(x, z) {
+        return Math.sin(x * 0.045) * Math.cos(z * 0.045) * 1.4 + Math.sin(x * 0.11 + z * 0.08) * 0.35;
+      }
+
+      function createArticulatedRig(options) {
+        const {
+          skinColor = 0xf2c6a0,
+          outfitColor = 0x2b6cb0,
+          accentColor = 0xf43f5e,
+          scale = 1,
+          isBoss = false
+        } = options;
+
+        const root = new THREE.Group();
+        root.scale.setScalar(scale);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.62, metalness: 0.04 });
+        const clothMat = new THREE.MeshStandardMaterial({ color: outfitColor, roughness: 0.78 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.45, emissive: isBoss ? 0x4c0519 : 0x000000 });
+        const lipMat = new THREE.MeshStandardMaterial({ color: 0xd97777, roughness: 0.4 });
+
+        // Pelvis / Hips (Root Motion)
+        const hips = new THREE.Group();
+        hips.position.y = 1.05;
+        root.add(hips);
+
+        const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.28), clothMat);
+        pelvisMesh.castShadow = true;
+        hips.add(pelvisMesh);
+
+        // Spine -> Chest -> UpperChest
+        const spine = new THREE.Group();
+        spine.position.y = 0.14;
+        hips.add(spine);
+        const spineMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.38, 10), clothMat);
+        spineMesh.position.y = 0.19;
+        spineMesh.castShadow = true;
+        spine.add(spineMesh);
+
+        const chest = new THREE.Group();
+        chest.position.y = 0.38;
+        spine.add(chest);
+        const chestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.34, 0.3), clothMat);
+        chestMesh.position.y = 0.17;
+        chestMesh.castShadow = true;
+        chest.add(chestMesh);
+
+        // Neck & Head + Jaw + Lip-Tulip Curse Mesh
+        const neck = new THREE.Group();
+        neck.position.y = 0.36;
+        chest.add(neck);
+        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 8), skinMat);
+        neckMesh.position.y = 0.07;
+        neck.add(neckMesh);
+
+        const head = new THREE.Group();
+        head.position.y = 0.24;
+        neck.add(head);
+        const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 16), skinMat);
+        headMesh.castShadow = true;
+        head.add(headMesh);
+
+        // Eyes
+        const eyeGeo = new THREE.SphereGeometry(0.032, 8, 8);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.075, 0.03, 0.185);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.075, 0.03, 0.185);
+        head.add(leftEye, rightEye);
+
+        // Jaw & Lips (transforms into Tulip petals when cursed!)
+        const jaw = new THREE.Group();
+        jaw.position.set(0, -0.06, 0.16);
+        head.add(jaw);
+        const lipsMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.06), lipMat);
+        jaw.add(lipsMesh);
+
+        const curseTulipMouth = new THREE.Group();
+        curseTulipMouth.position.set(0, 0.02, 0.06);
+        curseTulipMouth.visible = false;
+        const petalMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0x881337, roughness: 0.35 });
+        for (let i = 0; i < 4; i++) {
+          const p = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6), petalMat);
+          const a = (i / 4) * Math.PI * 2;
+          p.position.set(Math.cos(a) * 0.06, 0.09, Math.sin(a) * 0.06);
+          p.rotation.z = -Math.cos(a) * 0.45;
+          p.rotation.x = Math.sin(a) * 0.45;
+          curseTulipMouth.add(p);
+        }
+        jaw.add(curseTulipMouth);
+
+        // Hat / Crown / Hair
+        const crown = new THREE.Mesh(
+          isBoss ? new THREE.ConeGeometry(0.32, 0.55, 7) : new THREE.SphereGeometry(0.22, 12, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          accentMat
+        );
+        crown.position.y = isBoss ? 0.34 : 0.04;
+        head.add(crown);
+
+        // Arms with Clavicle Auto-Lift & Twist bones
+        function buildArm(side) {
+          const sign = side === 'left' ? -1 : 1;
+          const clavicle = new THREE.Group();
+          clavicle.position.set(sign * 0.24, 0.31, 0);
+          chest.add(clavicle);
+
+          const upperArm = new THREE.Group();
+          upperArm.position.set(sign * 0.08, 0, 0);
+          clavicle.add(upperArm);
+
+          const uaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 8), clothMat);
+          uaMesh.position.y = -0.18;
+          uaMesh.castShadow = true;
+          upperArm.add(uaMesh);
+
+          const lowerArm = new THREE.Group();
+          lowerArm.position.y = -0.36;
+          upperArm.add(lowerArm);
+
+          const laMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.34, 8), skinMat);
+          laMesh.position.y = -0.17;
+          lowerArm.add(laMesh);
+
+          const hand = new THREE.Group();
+          hand.position.y = -0.35;
+          lowerArm.add(hand);
+          const handMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), skinMat);
+          hand.add(handMesh);
+
+          return { clavicle, upperArm, lowerArm, hand };
+        }
+
+        const leftArm = buildArm('left');
+        const rightArm = buildArm('right');
+
+        // Blade / Staff in right hand for player or boss
+        const weaponMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.05, 0.72, 0.1),
+          new THREE.MeshStandardMaterial({ color: isBoss ? 0xf43f5e : 0xfbbf24, metalness: 0.6, roughness: 0.25 })
+        );
+        weaponMesh.position.set(0, -0.32, 0.16);
+        weaponMesh.rotation.x = Math.PI * 0.4;
+        rightArm.hand.add(weaponMesh);
+
+        // Legs with Knee & Foot/Toes
+        function buildLeg(side) {
+          const sign = side === 'left' ? -1 : 1;
+          const hipJoint = new THREE.Group();
+          hipJoint.position.set(sign * 0.13, -0.08, 0);
+          hips.add(hipJoint);
+
+          const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.072, 0.46, 8), clothMat);
+          thigh.position.y = -0.23;
+          thigh.castShadow = true;
+          hipJoint.add(thigh);
+
+          const knee = new THREE.Group();
+          knee.position.y = -0.46;
+          hipJoint.add(knee);
+
+          const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.052, 0.44, 8), skinMat);
+          shin.position.y = -0.22;
+          knee.add(shin);
+
+          const foot = new THREE.Group();
+          foot.position.y = -0.44;
+          knee.add(foot);
+          const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.22), accentMat);
+          footMesh.position.set(0, -0.03, 0.05);
+          foot.add(footMesh);
+
+          return { hipJoint, knee, foot };
+        }
+
+        const leftLeg = buildLeg('left');
+        const rightLeg = buildLeg('right');
+
+        return {
+          root, hips, spine, chest, neck, head, jaw, lipsMesh, curseTulipMouth,
+          leftArm, rightArm, leftLeg, rightLeg
+        };
+      }
+
+      function animateRig(rig, time, moveSpeed, curseRatio, attackAnim) {
+        const breath = Math.sin(time * 2.6) * 0.04;
+        rig.spine.rotation.x = breath + moveSpeed * 0.14;
+        rig.chest.rotation.x = -breath * 0.6;
+        rig.neck.rotation.y = Math.sin(time * 1.1) * 0.08;
+
+        // Clavicle auto-lift + arm swing
+        const swing = Math.sin(time * 9.5) * moveSpeed * 0.75;
+        rig.leftArm.clavicle.rotation.z = 0.08 + moveSpeed * 0.12;
+        rig.rightArm.clavicle.rotation.z = -0.08 - moveSpeed * 0.12;
+        rig.leftArm.upperArm.rotation.x = swing;
+        rig.rightArm.upperArm.rotation.x = -swing - attackAnim * 1.6;
+        rig.rightArm.lowerArm.rotation.x = -0.4 - attackAnim * 0.9;
+        rig.leftArm.lowerArm.rotation.x = -0.35;
+
+        // Leg walk cycle
+        rig.leftLeg.hipJoint.rotation.x = -swing * 0.9;
+        rig.rightLeg.hipJoint.rotation.x = swing * 0.9;
+        rig.leftLeg.knee.rotation.x = Math.max(0, swing * 0.85);
+        rig.rightLeg.knee.rotation.x = Math.max(0, -swing * 0.85);
+
+        // Lip-Tulip Curse visual state
+        const cursed = curseRatio >= 0.55;
+        rig.lipsMesh.visible = !cursed;
+        rig.curseTulipMouth.visible = cursed;
+        if (cursed) {
+          rig.curseTulipMouth.rotation.y = Math.sin(time * 4) * 0.25;
+        }
+      }
+
+      function initThree() {
+        if (typeof THREE === 'undefined') return;
+        renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1b2436);
+        scene.fog = new THREE.FogExp2(0x1b2436, 0.014);
+
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 240);
+
+        // Lighting (Autumn warm + Spring cool)
+        const hemi = new THREE.HemisphereLight(0xffe4e6, 0x1e3a2f, 0.95);
+        scene.add(hemi);
+
+        const sun = new THREE.DirectionalLight(0xffedd5, 1.25);
+        sun.position.set(28, 42, 20);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(1024, 1024);
+        scene.add(sun);
+
+        // Terrain
+        const groundGeo = new THREE.PlaneGeometry(180, 180, 64, 64);
+        groundGeo.rotateX(-Math.PI / 2);
+        const pos = groundGeo.attributes.position;
+        const colors = [];
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const y = terrainHeight(x, z);
+          pos.setY(i, y);
+          // Blend Spring emerald & Autumn amber
+          const mix = THREE.MathUtils.clamp((x + 50) / 100, 0, 1);
+          const c = new THREE.Color().lerpColors(new THREE.Color(0x1f5c3d), new THREE.Color(0x8c4a1d), mix);
+          colors.push(c.r, c.g, c.b);
+        }
+        groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        groundGeo.computeVertexNormals();
+        const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Permission Altar (Center-North)
+        altarMesh = new THREE.Group();
+        const ring = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.2, 3.8, 0.5, 16),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 })
+        );
+        ring.position.y = 0.25;
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(1.0, 0),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.6 })
+        );
+        crystal.position.y = 2.2;
+        altarMesh.add(ring, crystal);
+        altarMesh.position.set(0, terrainHeight(0, -14), -14);
+        scene.add(altarMesh);
+
+        // Trees & Stones
+        for (let i = 0; i < 42; i++) {
+          const angle = (i / 42) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+          const dist = 22 + Math.random() * 44;
+          const tx = Math.cos(angle) * dist;
+          const tz = Math.sin(angle) * dist;
+          const ty = terrainHeight(tx, tz);
+
+          const tree = new THREE.Group();
+          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, 3.4, 7), new THREE.MeshStandardMaterial({ color: 0x4a2e1b }));
+          trunk.position.y = 1.7;
+          const foliageColor = tx > 0 ? 0xd97706 : 0x16a34a;
+          const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3, 0), new THREE.MeshStandardMaterial({ color: foliageColor, roughness: 0.8 }));
+          crown.position.y = 4.2;
+          tree.add(trunk, crown);
+          tree.position.set(tx, ty, tz);
+          scene.add(tree);
+        }
+
+        // Harvestable Tulip Nodes
+        for (let i = 0; i < 24; i++) {
+          const tx = (Math.random() - 0.5) * 62;
+          const tz = (Math.random() - 0.5) * 62;
+          if (Math.hypot(tx, tz + 14) < 6) continue;
+          const ty = terrainHeight(tx, tz);
+
+          const node = new THREE.Group();
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 6), new THREE.MeshStandardMaterial({ color: 0x22c55e }));
+          stem.position.y = 0.45;
+          const head = new THREE.Mesh(
+            new THREE.ConeGeometry(0.28, 0.55, 6),
+            new THREE.MeshStandardMaterial({
+              color: i % 2 === 0 ? 0xf43f5e : 0xfb7185,
+              emissive: 0x881337,
+              emissiveIntensity: 0.35
+            })
+          );
+          head.position.y = 1.05;
+          head.rotation.x = Math.PI;
+          node.add(stem, head);
+          node.position.set(tx, ty, tz);
+          scene.add(node);
+          tulipNodes.push({ mesh: node, x: tx, z: tz, cooldown: 0 });
+        }
+
+        // Player Rig (Zemiah)
+        playerRig = createArticulatedRig({ skinColor: 0xf2c6a0, outfitColor: 0x1d4ed8, accentColor: 0xfbbf24, scale: 1 });
+        playerRig.root.position.set(0, terrainHeight(0, 4), 4);
+        scene.add(playerRig.root);
+
+        // NPCs: Zeny & Zemky
+        const zenyRig = createArticulatedRig({ skinColor: 0xf5d0b5, outfitColor: 0xdb2777, accentColor: 0xfde047, scale: 0.92 });
+        zenyRig.root.position.set(-5, terrainHeight(-5, 0), 0);
+        scene.add(zenyRig.root);
+        npcs.zeny = { name: 'Zeny', role: 'Sister & Companion', rig: zenyRig, x: -5, z: 0 };
+
+        const zemkyRig = createArticulatedRig({ skinColor: 0xeec19e, outfitColor: 0x059669, accentColor: 0xa7f3d0, scale: 1.02 });
+        zemkyRig.root.position.set(5, terrainHeight(5, -2), -2);
+        scene.add(zemkyRig.root);
+        npcs.zemky = { name: 'Zemky', role: 'Mother of Zemiah & Zeny', rig: zemkyRig, x: 5, z: -2 };
+
+        // Boss: Tulipsia
+        const bossRig = createArticulatedRig({ skinColor: 0xe2d9f3, outfitColor: 0x581c87, accentColor: 0xf43f5e, scale: 1.35, isBoss: true });
+        bossRig.root.position.set(0, terrainHeight(0, -34), -34);
+        scene.add(bossRig.root);
+        bossMesh = {
+          name: 'Tulipsia',
+          role: 'Wicked Enchantress of the Meadow',
+          rig: bossRig,
+          x: 0,
+          z: -34,
+          hp: 260,
+          maxHp: 260,
+          alive: true
+        };
+
+        // Enemies: Briar Stalkers & Karma Wisps
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2;
+          const ex = Math.cos(angle) * 24;
+          const ez = Math.sin(angle) * 24 - 10;
+          const ey = terrainHeight(ex, ez);
+          const mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.95, 0),
+            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x9f1239 : 0x6b21a8, emissive: 0x3b0764 })
+          );
+          mesh.position.set(ex, ey + 1.1, ez);
+          scene.add(mesh);
+          enemies.push({
+            id: i,
+            name: i % 2 === 0 ? 'Briar Stalker' : 'Karma Wisp',
+            mesh,
+            x: ex,
+            z: ez,
+            hp: 65,
+            maxHp: 65,
+            alive: true,
+            respawn: 0
+          });
+        }
+
+        threeReady = true;
+      }
+
+      // =========================================================
+      // 5. DIALOGUE, QUESTS, COMBAT & TURN-BASED DUEL
+      // =========================================================
+      function showToast(msg) {
+        const el = document.getElementById('hud-toast');
+        el.textContent = msg;
+        el.style.opacity = '1';
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => { el.style.opacity = '0'; }, 2600);
+      }
+
+      function showCaption(speaker, text) {
+        const bar = document.getElementById('caption-bar');
+        document.getElementById('caption-speaker').textContent = speaker;
+        document.getElementById('caption-text').textContent = text;
+        bar.classList.remove('hidden');
+        clearTimeout(showCaption._t);
+        showCaption._t = setTimeout(() => bar.classList.add('hidden'), 4800);
+      }
+
+      function openDialogue(npcKey) {
+        state.paused = true;
+        const modal = document.getElementById('dialogue-modal');
+        const roleEl = document.getElementById('dlg-role');
+        const nameEl = document.getElementById('dlg-name');
+        const textEl = document.getElementById('dlg-text');
+        const choicesEl = document.getElementById('dlg-choices');
+        choicesEl.innerHTML = '';
+
+        if (npcKey === 'zeny') {
+          roleEl.textContent = 'Sister & Companion';
+          nameEl.textContent = 'Zeny';
+          const line = 'Please listen to Mother Zemky, Zemiah! Picking too many tulips without permission turns our lips into tulips and starves us.';
+          textEl.textContent = line;
+          AudioEngine.speak('Zeny', line, 'asian');
+          choicesEl.appendChild(makeChoiceBtn('Ask for a Dewdrop & Permission Seal', () => {
+            state.seals += 1;
+            state.inventory.dewdrops += 1;
+            AudioEngine.sfxSeal();
+            showToast('Received +1 Permission Seal & +1 Dewdrop');
+            closeDialogue();
+          }));
+        } else if (npcKey === 'zemky') {
+          roleEl.textContent = 'Mother';
+          nameEl.textContent = 'Zemky';
+          const line = 'Autumn and spring require balance. Rest here to soothe your vitality and lower the lip-tulip curse.';
+          textEl.textContent = line;
+          AudioEngine.speak('Zemky', line, 'mother');
+          choicesEl.appendChild(makeChoiceBtn('Rest & Cleanse Curse (-35% Curse, Full HP)', () => {
+            state.hp = state.maxHp;
+            state.curse = Math.max(0, state.curse - 35);
+            state.quests.main.progress = Math.min(state.quests.main.target, state.quests.main.progress + 1);
+            AudioEngine.sfxSeal();
+            showToast('Mother Zemky’s grace eased your curse!');
+            closeDialogue();
+          }));
+        } else {
+          roleEl.textContent = 'Wicked Enchantress';
+          nameEl.textContent = 'Tulipsia';
+          const line = 'Five days without my permission and your lips bloom into tulips! Will you kneel and apologize, or duel my dark magic?';
+          textEl.textContent = line;
+          AudioEngine.speak('Tulipsia', line, 'doom');
+          choicesEl.appendChild(makeChoiceBtn('Apologize & Pledge Restraint (Cleanse Curse)', () => {
+            state.curse = Math.max(0, state.curse - 50);
+            state.apologies += 1;
+            state.quests.main.progress = state.quests.main.target;
+            state.quests.main.done = true;
+            AudioEngine.sfxSeal();
+            showToast('Tulipsia accepts your apology. Curse lessened!');
+            closeDialogue();
+          }));
+          choicesEl.appendChild(makeChoiceBtn('Challenge Tulipsia (Turn-Based Duel)', () => {
+            closeDialogue();
+            startDuel(bossMesh);
+          }));
+        }
+
+        modal.classList.remove('hidden');
+      }
+
+      function makeChoiceBtn(label, fn) {
+        const b = document.createElement('button');
+        b.className = 'w-full text-left px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-sm font-medium transition';
+        b.textContent = label;
+        b.addEventListener('click', fn);
+        return b;
+      }
+
+      function closeDialogue() {
+        document.getElementById('dialogue-modal').classList.add('hidden');
+        state.paused = false;
+      }
+
+      function askPermissionAtAltar() {
+        if (state.seals >= 5) {
+          showToast('You already hold 5 Permission Seals.');
+          return;
+        }
+        state.seals += 1;
+        state.inventory.seals = state.seals;
+        state.curse = Math.max(0, state.curse - 12);
+        AudioEngine.sfxSeal();
+        showToast('Permission granted by the Autumn-Spring Altar (+1 Seal).');
+      }
+
+      function interactNearby() {
+        if (!playerRig || !threeReady) return;
+        const px = playerRig.root.position.x;
+        const pz = playerRig.root.position.z;
+
+        // Check Altar
+        if (Math.hypot(px - 0, pz + 14) < 6.5) {
+          askPermissionAtAltar();
+          return;
+        }
+        // Check NPCs
+        if (Math.hypot(px - npcs.zeny.x, pz - npcs.zeny.z) < 4.5) return openDialogue('zeny');
+        if (Math.hypot(px - npcs.zemky.x, pz - npcs.zemky.z) < 4.5) return openDialogue('zemky');
+        if (bossMesh && bossMesh.alive && Math.hypot(px - bossMesh.x, pz - bossMesh.z) < 6.5) return openDialogue('tulipsia');
+
+        // Check Tulip Nodes
+        for (const node of tulipNodes) {
+          if (node.cooldown <= 0 && Math.hypot(px - node.x, pz - node.z) < 3.4) {
+            node.cooldown = 16;
+            node.mesh.visible = false;
+            state.inventory.tulips += 1;
+            state.quests.side1.progress = Math.min(state.quests.side1.target, state.quests.side1.progress + 1);
+            gainXP(18);
+
+            const stats = getStats();
+            if (state.seals > 0) {
+              state.seals -= 1;
+              state.inventory.seals = state.seals;
+              state.curse = Math.max(0, state.curse - 4);
+              AudioEngine.sfxPick(false);
+              showToast('Harvested Tulip with Permission Seal!');
+            } else {
+              const gain = Math.max(5, Math.round(18 * (1 - stats.curseResist)));
+              state.curse = Math.min(100, state.curse + gain);
+              AudioEngine.sfxPick(true);
+              showToast(`No permission! Lip-Tulip Curse +${gain}%`);
+              if (state.curse >= 100) triggerEnding(false);
+            }
+            return;
+          }
+        }
+        showToast('Move closer to a Tulip, NPC, or the Altar.');
+      }
+
+      function actionAttack() {
+        if (!playerRig || !threeReady || state.inDuel) return;
+        state.attackAnim = 1;
+        AudioEngine.sfxHit();
+        const stats = getStats();
+        const px = playerRig.root.position.x;
+        const pz = playerRig.root.position.z;
+
+        for (const e of enemies) {
+          if (!e.alive) continue;
+          if (Math.hypot(px - e.x, pz - e.z) < 4.5) {
+            e.hp -= stats.atk;
+            showToast(`Hit ${e.name} for ${stats.atk} DMG`);
+            if (e.hp <= 0) {
+              e.alive = false;
+              e.mesh.visible = false;
+              e.respawn = 20;
+              state.kills += 1;
+              state.quests.side2.progress = Math.min(state.quests.side2.target, state.quests.side2.progress + 1);
+              gainXP(45);
+              showToast(`${e.name} defeated! +45 XP`);
+            }
+          }
+        }
+
+        if (bossMesh && bossMesh.alive && Math.hypot(px - bossMesh.x, pz - bossMesh.z) < 6.5) {
+          if (state.combatMode === 'turn') {
+            startDuel(bossMesh);
+          } else {
+            bossMesh.hp -= stats.atk;
+            showToast(`Struck Tulipsia for ${stats.atk} DMG`);
+            if (bossMesh.hp <= 0) {
+              bossMesh.alive = false;
+              bossMesh.rig.root.visible = false;
+              gainXP(150);
+              triggerEnding(true);
+            }
+          }
+        }
+      }
+
+      function gainXP(amount) {
+        state.xp += amount;
+        while (state.xp >= state.xpNext) {
+          state.xp -= state.xpNext;
+          state.level += 1;
+          state.xpNext = Math.round(state.xpNext * 1.35);
+          state.skillPoints += 1;
+          state.maxHp += 15;
+          state.hp = state.maxHp;
+          state.baseAtk += 3;
+          AudioEngine.sfxSeal();
+          showToast(`Level Up! Now Lv.${state.level} (+1 Skill Point)`);
+        }
+      }
+
+      // Turn-Based Duel
+      function startDuel(target) {
+        state.inDuel = true;
+        state.paused = true;
+        state.duelTarget = target;
+        state.duelGuard = false;
+        document.getElementById('duel-modal').classList.remove('hidden');
+        document.getElementById('duel-enemy-name').textContent = `${target.name} — ${target.role}`;
+        document.getElementById('duel-log').innerHTML = '<div>Duel begins! Choose your move.</div>';
+        AudioEngine.speak('Tulipsia', 'Face my thorn magic in turn-based combat!', 'doom');
+        updateDuelUI();
+      }
+
+      function appendDuelLog(msg) {
+        const log = document.getElementById('duel-log');
+        const div = document.createElement('div');
+        div.textContent = msg;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function updateDuelUI() {
+        const t = state.duelTarget;
+        if (!t) return;
+        document.getElementById('duel-player-hp').textContent = Math.max(0, Math.round(state.hp));
+        document.getElementById('duel-enemy-hp').textContent = Math.max(0, Math.round(t.hp));
+        document.getElementById('duel-player-bar').style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+        document.getElementById('duel-enemy-bar').style.width = `${Math.max(0, (t.hp / t.maxHp) * 100)}%`;
+        document.getElementById('duel-phase').textContent = t.hp < t.maxHp * 0.5 ? 'Phase 2: Crimson Bloom' : 'Phase 1: Meadow Pact';
+      }
+
+      function duelEnemyTurn() {
+        const t = state.duelTarget;
+        if (!t || t.hp <= 0) return;
+        const stats = getStats();
+        let dmg = Math.max(6, (t.hp < t.maxHp * 0.5 ? 28 : 18) - Math.round(stats.def * 0.35));
+        if (state.duelGuard) {
+          dmg = Math.round(dmg * 0.35);
+          state.duelGuard = false;
+        }
+        state.hp -= dmg;
+        AudioEngine.sfxHit();
+        appendDuelLog(`${t.name} casts Petal Thorn for ${dmg} damage.`);
+        updateDuelUI();
+
+        if (state.hp <= 0) {
+          endDuel(false);
+          triggerEnding(false);
+        }
+      }
+
+      function endDuel(victory) {
+        state.inDuel = false;
+        state.paused = false;
+        document.getElementById('duel-modal').classList.add('hidden');
+        if (victory && state.duelTarget) {
+          state.duelTarget.alive = false;
+          state.duelTarget.rig.root.visible = false;
+          gainXP(160);
+          triggerEnding(true);
+        }
+      }
+
+      function triggerEnding(victory) {
+        state.paused = true;
+        const modal = document.getElementById('end-modal');
+        document.getElementById('end-badge').textContent = victory ? 'Harmony Restored' : 'Curse of the Legendary Tulips';
+        document.getElementById('end-title').textContent = victory
+          ? 'Normal Lips Returned — Legend Complete'
+          : 'Zemiah’s Lips Bloomed Into Tulips';
+        document.getElementById('end-desc').textContent = victory
+          ? 'By respecting seasonal limits and seeking permission, Zemiah and Zeny broke the dark spell. Trust in autumn and spring endures.'
+          : 'Too many unpermitted tulips completed the 5-day curse. Apologize to restore Zemiah’s normal lips or start a new run.';
+        modal.classList.remove('hidden');
+      }
+
+      // =========================================================
+      // 6. MODALS (QUESTS, INVENTORY, SKILLS, RIG LAB, HELP)
+      // =========================================================
+      function openInfoModal(type) {
+        state.paused = true;
+        const modal = document.getElementById('info-modal');
+        const title = document.getElementById('info-title');
+        const body = document.getElementById('info-body');
+        body.innerHTML = '';
+
+        if (type === 'quest') {
+          title.textContent = 'Quests & Story Log';
+          Object.values(state.quests).forEach(q => {
+            const card = document.createElement('div');
+            card.className = 'p-3.5 rounded-2xl bg-white/5 border border-white/10 flex justify-between items-center';
+            card.innerHTML = `<div><div class="font-bold text-white">${q.title}</div><div class="text-xs text-slate-300">${q.done ? 'Completed' : 'In Progress'}</div></div><div class="text-sm font-bold text-amber-300">${q.progress}/${q.target}</div>`;
+            body.appendChild(card);
+          });
+        } else if (type === 'inventory') {
+          title.textContent = 'Inventory & Equipment';
+          const summary = document.createElement('div');
+          summary.className = 'grid grid-cols-3 gap-2 text-center';
+          summary.innerHTML = `
+            <div class="p-3 rounded-xl bg-white/5">Tulips: <strong>${state.inventory.tulips}</strong></div>
+            <div class="p-3 rounded-xl bg-white/5">Dewdrops: <strong>${state.inventory.dewdrops}</strong></div>
+            <div class="p-3 rounded-xl bg-white/5">Seals: <strong>${state.seals}</strong></div>
+          `;
+          body.appendChild(summary);
+          EQUIPMENT_CATALOG.forEach(item => {
+            const equipped = state.equipped[item.slot] === item.id;
+            const row = document.createElement('div');
+            row.className = 'p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between gap-3';
+            row.innerHTML = `<div><div class="font-bold text-white">${item.name} <span class="text-xs text-amber-300">(${item.slot})</span></div><div class="text-xs text-slate-300">${item.desc} • ATK +${item.atk || 0} DEF +${item.def || 0}</div></div>`;
+            const btn = document.createElement('button');
+            btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold ${equipped ? 'bg-emerald-400 text-slate-950' : 'bg-white/15 hover:bg-white/25'}`;
+            btn.textContent = equipped ? 'Equipped' : 'Equip';
+            btn.addEventListener('click', () => {
+              state.equipped[item.slot] = equipped ? null : item.id;
+              openInfoModal('inventory');
+            });
+            row.appendChild(btn);
+            body.appendChild(row);
+          });
+        } else if (type === 'skills') {
+          title.textContent = `Skill Tree (Available Points: ${state.skillPoints})`;
+          const defs = [
+            { key: 'harvest', name: 'Harvest Harmony', desc: 'Improves seasonal gathering & permission efficiency.' },
+            { key: 'combat', name: 'Blade & Petal Mastery', desc: '+4 ATK per rank in action & turn-based duels.' },
+            { key: 'ward', name: 'Curse Resistance & Ward', desc: '+3 DEF and -12% Lip-Tulip curse buildup per rank.' }
+          ];
+          defs.forEach(d => {
+            const row = document.createElement('div');
+            row.className = 'p-3.5 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between';
+            row.innerHTML = `<div><div class="font-bold text-white">${d.name} (Lv.${state.skills[d.key]})</div><div class="text-xs text-slate-300">${d.desc}</div></div>`;
+            const btn = document.createElement('button');
+            btn.disabled = state.skillPoints <= 0;
+            btn.className = 'px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs disabled:opacity-40';
+            btn.textContent = 'Upgrade';
+            btn.addEventListener('click', () => {
+              if (state.skillPoints <= 0) return;
+              state.skillPoints -= 1;
+              state.skills[d.key] += 1;
+              openInfoModal('skills');
+            });
+            row.appendChild(btn);
+            body.appendChild(row);
+          });
+        } else if (type === 'rig') {
+          title.textContent = 'Character Rig Anatomy & Explanations';
+          RIG_PARTS.forEach(r => {
+            const card = document.createElement('div');
+            card.className = 'p-3 rounded-2xl bg-white/5 border border-white/10';
+            card.innerHTML = `<div class="font-bold text-amber-200">${r.part}</div><div class="text-xs text-rose-300 font-mono mt-0.5">${r.bones}</div><div class="text-xs text-slate-300 mt-1">${r.desc}</div>`;
+            body.appendChild(card);
+          });
+        } else {
+          title.textContent = 'Controls & Moral Lesson';
+          body.innerHTML = `
+            <p><strong>WASD / Arrows:</strong> Move • <strong>Mouse Drag:</strong> Orbit Camera • <strong>V:</strong> 3rd/1st Person • <strong>E:</strong> Interact / Pick / Ask Permission • <strong>F / Click:</strong> Attack • <strong>Space:</strong> Dodge</p>
+            <p class="text-amber-200">Moral Lesson: Be contented to pick often and not too much. Trust the seasons of autumn and spring, and seek permission before harvesting.</p>
+          `;
+        }
+        modal.classList.remove('hidden');
+      }
+
+      // =========================================================
+      // 7. HUD & MINIMAP UPDATE
+      // =========================================================
+      function updateHUD() {
+        const stats = getStats();
+        document.getElementById('hud-class').textContent = state.selectedClass.name;
+        document.getElementById('hud-lv').textContent = state.level;
+        document.getElementById('hud-xp').textContent = state.xp;
+        document.getElementById('hud-xp-next').textContent = state.xpNext;
+        document.getElementById('hud-sp').textContent = state.skillPoints;
+        document.getElementById('hud-day').textContent = state.day;
+        document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.round(state.hp))}/${state.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+
+        const cursePct = Math.round(state.curse);
+        document.getElementById('hud-curse-bar').style.width = `${cursePct}%`;
+        document.getElementById('hud-curse-text').textContent = `${cursePct}% (${cursePct >= 55 ? 'Tulip Lips!' : 'Normal Lips'})`;
+
+        document.getElementById('hud-seals').textContent = state.seals;
+        document.getElementById('hud-atk').textContent = stats.atk;
+        document.getElementById('hud-def').textContent = stats.def;
+
+        const q = state.quests.main;
+        document.getElementById('hud-quest-title').textContent = q.title;
+        document.getElementById('hud-quest-progress').textContent = `${q.progress}/${q.target}`;
+
+        // Minimap
+        const mm = document.getElementById('minimap');
+        const mctx = mm.getContext('2d');
+        mctx.clearRect(0, 0, mm.width, mm.height);
+        const cx = mm.width / 2;
+        const cy = mm.height / 2;
+        const scale = 1.15;
+
+        // Altar
+        mctx.fillStyle = '#fbbf24';
+        mctx.beginPath();
+        mctx.arc(cx, cy - 14 * scale, 4, 0, Math.PI * 2);
+        mctx.fill();
+
+        // Boss
+        if (bossMesh && bossMesh.alive) {
+          mctx.fillStyle = '#e879f9';
+          mctx.beginPath();
+          mctx.arc(cx + bossMesh.x * scale, cy + bossMesh.z * scale, 4.5, 0, Math.PI * 2);
+          mctx.fill();
+        }
+
+        // Player
+        if (playerRig) {
+          const px = cx + playerRig.root.position.x * scale;
+          const pz = cy + playerRig.root.position.z * scale;
+          mctx.fillStyle = '#38bdf8';
+          mctx.beginPath();
+          mctx.arc(px, pz, 4, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      }
+
+      // =========================================================
+      // 8. MAIN LOOP & EVENTS
+      // =========================================================
+      function initStartCards() {
+        const container = document.getElementById('class-cards');
+        CLASSES.forEach((cls, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = `text-left p-4 rounded-2xl bg-gradient-to-br ${cls.accent} border transition ${idx === 0 ? 'ring-2 ring-amber-300' : 'opacity-85 hover:opacity-100'}`;
+          card.innerHTML = `<div class="font-extrabold text-white text-base">${cls.name}</div><div class="text-xs text-slate-200 mt-1">${cls.perk}</div><div class="text-[11px] text-amber-200 mt-2">HP ${cls.hp} • ATK ${cls.atk} • DEF ${cls.def}</div>`;
+          card.addEventListener('click', () => {
+            state.selectedClass = cls;
+            [...container.children].forEach(c => c.classList.remove('ring-2', 'ring-amber-300'));
+            card.classList.add('ring-2', 'ring-amber-300');
+          });
+          container.appendChild(card);
+        });
+      }
+
+      function bindEvents() {
+        document.getElementById('btn-start-game').addEventListener('click', () => {
+          const cls = state.selectedClass;
+          state.maxHp = cls.hp;
+          state.hp = cls.hp;
+          state.baseAtk = cls.atk;
+          state.baseDef = cls.def;
+          state.started = true;
+          AudioEngine.init();
+          document.getElementById('start-screen').classList.add('hidden');
+          document.getElementById('hud-top').classList.remove('hidden');
+          document.getElementById('hud-bottom').classList.remove('hidden');
+          AudioEngine.speak('Zeny', 'Welcome to the Autumn and Spring Meadow, Zemiah. Remember to ask permission!', 'asian');
+          showToast('Explore the meadow, talk to Zemky & Zeny, or duel Tulipsia.');
+        });
+
+        window.addEventListener('keydown', e => {
+          state.keys[e.code] = true;
+          if (!state.started || state.paused) return;
+          if (e.code === 'KeyE') interactNearby();
+          if (e.code === 'KeyF') actionAttack();
+          if (e.code === 'Space') { e.preventDefault(); state.dodgeAnim = 1; state.invulnTimer = 0.45; }
+          if (e.code === 'KeyV') toggleCamera();
+          if (e.code === 'KeyM') toggleAudio();
+        });
+        window.addEventListener('keyup', e => { state.keys[e.code] = false; });
+
+        canvas.addEventListener('mousedown', e => {
+          state.dragging = true;
+          state.lastMouse = { x: e.clientX, y: e.clientY };
+          if (state.started && !state.paused && e.button === 0 && e.shiftKey) actionAttack();
+        });
+        window.addEventListener('mouseup', () => { state.dragging = false; });
+        window.addEventListener('mousemove', e => {
+          if (!state.dragging) return;
+          const dx = e.clientX - state.lastMouse.x;
+          const dy = e.clientY - state.lastMouse.y;
+          state.lastMouse = { x: e.clientX, y: e.clientY };
+          state.yaw -= dx * 0.006;
+          state.pitch = THREE.MathUtils.clamp(state.pitch + dy * 0.005, -0.25, 1.05);
+        });
+
+        document.getElementById('btn-ask-perm').addEventListener('click', interactNearby);
+        document.getElementById('btn-attack').addEventListener('click', actionAttack);
+        document.getElementById('btn-dodge').addEventListener('click', () => { state.dodgeAnim = 1; state.invulnTimer = 0.45; });
+        document.getElementById('btn-cam').addEventListener('click', toggleCamera);
+        document.getElementById('btn-audio').addEventListener('click', toggleAudio);
+        document.getElementById('btn-voice').addEventListener('click', () => {
+          const on = AudioEngine.toggleVoice();
+          document.getElementById('btn-voice').textContent = `Voice: ${on ? 'ON' : 'OFF'}`;
+        });
+        document.getElementById('btn-combat-mode').addEventListener('click', () => {
+          state.combatMode = state.combatMode === 'action' ? 'turn' : 'action';
+          document.getElementById('btn-combat-mode').textContent = `Mode: ${state.combatMode === 'action' ? 'Action' : 'Turn'}`;
+          showToast(`Combat mode switched to ${state.combatMode.toUpperCase()}`);
+        });
+
+        document.querySelectorAll('.hud-btn, [data-modal]').forEach(btn => {
+          btn.addEventListener('click', () => openInfoModal(btn.dataset.modal));
+        });
+        document.getElementById('info-close').addEventListener('click', () => {
+          document.getElementById('info-modal').classList.add('hidden');
+          state.paused = false;
+        });
+        document.getElementById('dlg-close').addEventListener('click', closeDialogue);
+
+        // Duel buttons
+        document.getElementById('duel-strike').addEventListener('click', () => {
+          const dmg = getStats().atk + 8;
+          state.duelTarget.hp -= dmg;
+          AudioEngine.sfxHit();
+          appendDuelLog(`Zemiah uses Petal Slash for ${dmg} damage!`);
+          updateDuelUI();
+          if (state.duelTarget.hp <= 0) return endDuel(true);
+          duelEnemyTurn();
+        });
+        document.getElementById('duel-ward').addEventListener('click', () => {
+          state.duelGuard = true;
+          appendDuelLog('Zemiah raises Season Ward (incoming damage reduced 65%).');
+          duelEnemyTurn();
+        });
+        document.getElementById('duel-apologize').addEventListener('click', () => {
+          state.curse = Math.max(0, state.curse - 25);
+          state.hp = Math.min(state.maxHp, state.hp + 20);
+          AudioEngine.sfxSeal();
+          appendDuelLog('Pact Cleanse reduces curse by 25% and heals 20 HP.');
+          duelEnemyTurn();
+        });
+        document.getElementById('duel-flee').addEventListener('click', () => endDuel(false));
+
+        // End modal
+        document.getElementById('btn-restore-pact').addEventListener('click', () => {
+          state.curse = 25;
+          state.hp = state.maxHp;
+          state.paused = false;
+          document.getElementById('end-modal').classList.add('hidden');
+          showToast('Tulipsia restored Zemiah’s normal lips.');
+        });
+        document.getElementById('btn-restart').addEventListener('click', () => window.location.reload());
+
+        window.addEventListener('resize', () => {
+          if (!renderer || !camera) return;
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+      }
+
+      function toggleCamera() {
+        state.cameraMode = state.cameraMode === 'third' ? 'first' : 'third';
+        document.getElementById('btn-cam').textContent = `Cam: ${state.cameraMode === 'third' ? '3rd' : '1st'}`;
+      }
+
+      function toggleAudio() {
+        const on = AudioEngine.toggleAudio();
+        document.getElementById('btn-audio').textContent = `Audio: ${on ? 'ON' : 'OFF'}`;
+      }
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const t = now * 0.001;
+
+        if (threeReady && state.started && !state.paused) {
+          // Day/Season cycle
+          state.dayTimer += dt;
+          if (state.dayTimer > 45) {
+            state.dayTimer = 0;
+            state.day = state.day >= 5 ? 1 : state.day + 1;
+            if (state.day === 5 && state.seals === 0) {
+              state.curse = Math.min(100, state.curse + 20);
+              showToast('Day 5 without permission! The curse tightens.');
+            }
+          }
+
+          // Movement
+          let moveX = 0, moveZ = 0;
+          if (state.keys['KeyW'] || state.keys['ArrowUp']) moveZ -= 1;
+          if (state.keys['KeyS'] || state.keys['ArrowDown']) moveZ += 1;
+          if (state.keys['KeyA'] || state.keys['ArrowLeft']) moveX -= 1;
+          if (state.keys['KeyD'] || state.keys['ArrowRight']) moveX += 1;
+
+          const mag = Math.hypot(moveX, moveZ);
+          let speedRatio = 0;
+          if (mag > 0) {
+            moveX /= mag;
+            moveZ /= mag;
+            const sprint = (state.keys['ShiftLeft'] || state.keys['ShiftRight']) ? 1.45 : 1;
+            const dodge = state.dodgeAnim > 0 ? 1.8 : 1;
+            const spd = state.selectedClass.speed * sprint * dodge;
+
+            const forwardX = Math.sin(state.yaw);
+            const forwardZ = Math.cos(state.yaw);
+            const rightX = -Math.cos(state.yaw);
+            const rightZ = Math.sin(state.yaw);
+
+            const wx = (forwardX * -moveZ + rightX * moveX) * spd * dt;
+            const wz = (forwardZ * -moveZ + rightZ * moveX) * spd * dt;
+
+            playerRig.root.position.x = THREE.MathUtils.clamp(playerRig.root.position.x + wx, -58, 58);
+            playerRig.root.position.z = THREE.MathUtils.clamp(playerRig.root.position.z + wz, -58, 58);
+            playerRig.root.rotation.y = Math.atan2(wx, wz);
+            speedRatio = Math.min(1, spd / 9);
+
+            state.stepTimer -= dt * sprint;
+            if (state.stepTimer <= 0) {
+              state.stepTimer = 0.36;
+              AudioEngine.sfxStep(state.curse >= 55);
+            }
+          }
+
+          playerRig.root.position.y = terrainHeight(playerRig.root.position.x, playerRig.root.position.z);
+          state.attackAnim = Math.max(0, state.attackAnim - dt * 3.8);
+          state.dodgeAnim = Math.max(0, state.dodgeAnim - dt * 3.2);
+          state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+
+          animateRig(playerRig, t, speedRatio, state.curse / 100, state.attackAnim);
+          animateRig(npcs.zeny.rig, t + 1.2, 0, 0, 0);
+          animateRig(npcs.zemky.rig, t + 2.4, 0, 0, 0);
+          if (bossMesh && bossMesh.alive) animateRig(bossMesh.rig, t, 0.2, 0.8, 0);
+
+          // Altar spin
+          if (altarMesh) altarMesh.children[1].rotation.y = t * 1.4;
+
+          // Tulip respawn
+          for (const node of tulipNodes) {
+            if (node.cooldown > 0) {
+              node.cooldown -= dt;
+              if (node.cooldown <= 0) node.mesh.visible = true;
+            }
+          }
+
+          // Enemies patrol & damage
+          for (const e of enemies) {
+            if (!e.alive) {
+              e.respawn -= dt;
+              if (e.respawn <= 0) {
+                e.alive = true;
+                e.hp = e.maxHp;
+                e.mesh.visible = true;
+              }
+              continue;
+            }
+            e.mesh.rotation.y = t * 2.2;
+            const dist = Math.hypot(playerRig.root.position.x - e.x, playerRig.root.position.z - e.z);
+            if (dist < 14 && dist > 2.2) {
+              const dx = (playerRig.root.position.x - e.x) / dist;
+              const dz = (playerRig.root.position.z - e.z) / dist;
+              e.x += dx * 2.4 * dt;
+              e.z += dz * 2.4 * dt;
+              e.mesh.position.set(e.x, terrainHeight(e.x, e.z) + 1.1, e.z);
+            } else if (dist <= 2.2 && state.invulnTimer <= 0) {
+              const stats = getStats();
+              const dmg = Math.max(3, 10 - Math.round(stats.def * 0.3));
+              state.hp -= dmg;
+              state.invulnTimer = 1.1;
+              AudioEngine.sfxHit();
+              showToast(`${e.name} struck you (-${dmg} HP)`);
+              if (state.hp <= 0) triggerEnding(false);
+            }
+          }
+
+          // Interaction prompt
+          const prompt = document.getElementById('interact-prompt');
+          const px = playerRig.root.position.x;
+          const pz = playerRig.root.position.z;
+          let nearText = '';
+          if (Math.hypot(px, pz + 14) < 6.5) nearText = 'Press E to Ask Permission at the Altar';
+          else if (Math.hypot(px - npcs.zeny.x, pz - npcs.zeny.z) < 4.5) nearText = 'Press E to Talk with Zeny';
+          else if (Math.hypot(px - npcs.zemky.x, pz - npcs.zemky.z) < 4.5) nearText = 'Press E to Talk with Zemky';
+          else if (bossMesh && bossMesh.alive && Math.hypot(px - bossMesh.x, pz - bossMesh.z) < 6.5) nearText = 'Press E to Confront Tulipsia';
+          else if (tulipNodes.some(n => n.cooldown <= 0 && Math.hypot(px - n.x, pz - n.z) < 3.4)) nearText = 'Press E to Harvest Tulip';
+
+          if (nearText) {
+            prompt.textContent = nearText;
+            prompt.classList.remove('hidden');
+          } else {
+            prompt.classList.add('hidden');
+          }
+
+          // Camera
+          if (state.cameraMode === 'first') {
+            camera.position.set(px, playerRig.root.position.y + 1.85, pz);
+            camera.lookAt(
+              px + Math.sin(state.yaw) * 10,
+              playerRig.root.position.y + 1.75 - Math.sin(state.pitch) * 6,
+              pz + Math.cos(state.yaw) * 10
+            );
+          } else {
+            const dist = 8.5;
+            const cx = px - Math.sin(state.yaw) * dist * Math.cos(state.pitch);
+            const cz = pz - Math.cos(state.yaw) * dist * Math.cos(state.pitch);
+            const cy = playerRig.root.position.y + 2.2 + Math.sin(state.pitch) * dist;
+            camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.14);
+            camera.lookAt(px, playerRig.root.position.y + 1.5, pz);
+          }
+
+          updateHUD();
+        }
+
+        if (threeReady && renderer && scene && camera) {
+          renderer.render(scene, camera);
+        }
+      }
+
+      initStartCards();
+      bindEvents();
+      initThree();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
